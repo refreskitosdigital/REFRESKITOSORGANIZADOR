@@ -84,11 +84,15 @@ Se agregó:
 2. Sube el ZIP completo a GitHub igual que la vez pasada (Add file > Upload files > arrastra la carpeta, confirma reemplazar, commit).
 3. Vercel redespliega solo.
 
-## Ajuste al flujo de entrega (ya incluido en este mismo ZIP)
+## Registro de ADS y DM (ya incluido en este ZIP)
 
-El link de evidencia ya no se pide al crear la solicitud — se pide justo al marcar **"Marcar como entregado"**, que es el momento real en que existe (después de publicar). El campo de evidencia al crear quedó opcional para casos donde ya se tiene de antemano; si se deja vacío ahí, se puede agregar después editando la solicitud.
+Antes solo se podían *ver* las campañas de ADS y los leads de DM (venían de la base de datos pero no había forma de cargarlos desde la app). Se agregó:
 
-No requiere ningún SQL adicional a los del paso anterior.
+- Botón **"+ Registrar campaña"** junto a Gestión de ADS — nombre, monto, fecha de inicio.
+- Botón **"+ Registrar leads"** junto a Gestión de DM — selecciona el servicio medular, cuántos leads se atendieron y cuántos pasaron a WhatsApp. Se puede registrar varias veces al mes; el resumen los suma automáticamente por servicio.
+- Ambos exclusivos del rol agencia (mismo criterio que el resto de la carga de datos).
+
+No requiere SQL nuevo — las políticas de `ads_campanas` y `dm_leads` que ya existen cubren tanto lectura como registro. Solo sube el ZIP a GitHub como siempre.
 
 
 

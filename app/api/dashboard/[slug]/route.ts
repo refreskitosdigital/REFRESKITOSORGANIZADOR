@@ -63,10 +63,23 @@ export async function GET(
 
   const totalAds = (ads || []).reduce((sum, a) => sum + (a.monto || 0), 0);
 
-  const { data: leads } = await supabase
+  const { data: leadsRaw } = await supabase
     .from("dm_leads")
-    .select("atendidos, pasados_whatsapp, servicios_medulares(nombre)")
+    .select("atendidos, pasados_whatsapp, servicio_medular_id, servicios_medulares(nombre)")
     .eq("client_id", client.id);
+
+  // Se agrupa por servicio para que varios registros del mismo mes se sumen
+  // en vez de aparecer como filas sueltas.
+  const leadsPorServicio: Record<string, { servicio: string; atendidos: number; pasados_whatsapp: number }> = {};
+  for (const l of leadsRaw || []) {
+    const nombre = (l as any).servicios_medulares?.nombre || "Sin especificar";
+    if (!leadsPorServicio[nombre]) {
+      leadsPorServicio[nombre] = { servicio: nombre, atendidos: 0, pasados_whatsapp: 0 };
+    }
+    leadsPorServicio[nombre].atendidos += l.atendidos || 0;
+    leadsPorServicio[nombre].pasados_whatsapp += l.pasados_whatsapp || 0;
+  }
+  const leads = Object.values(leadsPorServicio);
 
   const feeMensual = plan?.fee_monthly || 0;
 

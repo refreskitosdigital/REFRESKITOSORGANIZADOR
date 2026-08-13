@@ -74,6 +74,15 @@ export default function ClientAppPage() {
   const [expandidoHistorial, setExpandidoHistorial] = useState<string | null>(null);
   const [entregaModal, setEntregaModal] = useState<{ id: string; link: string } | null>(null);
   const [entregando, setEntregando] = useState(false);
+  const [adsModalOpen, setAdsModalOpen] = useState(false);
+  const [adsForm, setAdsForm] = useState({ nombre: "", monto: "", fechaInicio: "" });
+  const [adsError, setAdsError] = useState("");
+  const [adsSaving, setAdsSaving] = useState(false);
+  const [dmModalOpen, setDmModalOpen] = useState(false);
+  const [dmForm, setDmForm] = useState({ servicioMedularId: "", atendidos: "", pasadosWhatsapp: "" });
+  const [dmError, setDmError] = useState("");
+  const [dmSaving, setDmSaving] = useState(false);
+  const [servicios, setServicios] = useState<{ id: string; nombre: string }[]>([]);
   const [form, setForm] = useState({
     titulo: "",
     tipo: "estrategico",
@@ -89,9 +98,10 @@ export default function ClientAppPage() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const [resSolicitudes, resDashboard] = await Promise.all([
+      const [resSolicitudes, resDashboard, resServicios] = await Promise.all([
         fetch(`/api/solicitudes?client=${slug}`),
         fetch(`/api/dashboard/${slug}`),
+        fetch(`/api/servicios-medulares?client=${slug}`),
       ]);
 
       if (resSolicitudes.status === 401 || resDashboard.status === 401) {
@@ -101,6 +111,7 @@ export default function ClientAppPage() {
 
       const dataSolicitudes = await resSolicitudes.json();
       const dataDashboard = await resDashboard.json();
+      const dataServicios = await resServicios.json();
 
       if (dataSolicitudes.error) throw new Error(dataSolicitudes.error);
       if (dataDashboard.error) throw new Error(dataDashboard.error);
@@ -108,6 +119,7 @@ export default function ClientAppPage() {
       setSolicitudes(dataSolicitudes.data || []);
       setRole(dataSolicitudes.role);
       setDashboard(dataDashboard);
+      setServicios(dataServicios.data || []);
     } catch (e: any) {
       setErrorMsg(e.message || "No se pudo cargar la información.");
     } finally {
@@ -237,6 +249,66 @@ export default function ClientAppPage() {
       setErrorMsg(e.message || "No se pudo confirmar la entrega.");
     } finally {
       setEntregando(false);
+    }
+  }
+
+  async function guardarAds() {
+    if (!adsForm.nombre.trim() || !adsForm.monto) {
+      setAdsError("Escribe el nombre de la campaña y el monto.");
+      return;
+    }
+    setAdsSaving(true);
+    setAdsError("");
+    try {
+      const res = await fetch("/api/ads-campanas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientSlug: slug,
+          nombre: adsForm.nombre,
+          monto: Number(adsForm.monto),
+          fechaInicio: adsForm.fechaInicio || null,
+        }),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      setAdsForm({ nombre: "", monto: "", fechaInicio: "" });
+      setAdsModalOpen(false);
+      cargarDatos();
+    } catch (e: any) {
+      setAdsError(e.message || "No se pudo registrar la campaña.");
+    } finally {
+      setAdsSaving(false);
+    }
+  }
+
+  async function guardarDmLead() {
+    if (!dmForm.servicioMedularId || !dmForm.atendidos) {
+      setDmError("Selecciona el servicio e indica cuántos leads se atendieron.");
+      return;
+    }
+    setDmSaving(true);
+    setDmError("");
+    try {
+      const res = await fetch("/api/dm-leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientSlug: slug,
+          servicioMedularId: dmForm.servicioMedularId,
+          atendidos: Number(dmForm.atendidos),
+          pasadosWhatsapp: Number(dmForm.pasadosWhatsapp || 0),
+        }),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      setDmForm({ servicioMedularId: "", atendidos: "", pasadosWhatsapp: "" });
+      setDmModalOpen(false);
+      cargarDatos();
+    } catch (e: any) {
+      setDmError(e.message || "No se pudo registrar el lead.");
+    } finally {
+      setDmSaving(false);
     }
   }
 
@@ -448,7 +520,14 @@ export default function ClientAppPage() {
             </div>
 
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Gestión de ADS</div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>Gestión de ADS</div>
+                {role === "ceo_agencia" && (
+                  <button onClick={() => setAdsModalOpen(true)} style={{ fontSize: 12, border: "1px solid #DDD", background: "#fff", padding: "5px 10px", borderRadius: 6, cursor: "pointer" }}>
+                    + Registrar campaña
+                  </button>
+                )}
+              </div>
               <div style={{ border: "1px solid #EDEDED", borderRadius: 10, overflow: "hidden" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                   <thead>
@@ -476,7 +555,14 @@ export default function ClientAppPage() {
             </div>
 
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Gestión de DM</div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>Gestión de DM</div>
+                {role === "ceo_agencia" && (
+                  <button onClick={() => setDmModalOpen(true)} style={{ fontSize: 12, border: "1px solid #DDD", background: "#fff", padding: "5px 10px", borderRadius: 6, cursor: "pointer" }}>
+                    + Registrar leads
+                  </button>
+                )}
+              </div>
               <div style={{ border: "1px solid #EDEDED", borderRadius: 10, overflow: "hidden" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                   <thead>
@@ -489,7 +575,7 @@ export default function ClientAppPage() {
                   <tbody>
                     {leads.map((d: any, i: number) => (
                       <tr key={i} style={{ borderTop: "1px solid #EDEDED" }}>
-                        <td style={{ padding: "8px 12px" }}>{d.servicios_medulares?.nombre || "Sin especificar"}</td>
+                        <td style={{ padding: "8px 12px" }}>{d.servicio}</td>
                         <td style={{ padding: "8px 12px", textAlign: "right" }}>{d.atendidos}</td>
                         <td style={{ padding: "8px 12px", textAlign: "right", fontWeight: 600 }}>{d.pasados_whatsapp}</td>
                       </tr>
@@ -671,6 +757,106 @@ export default function ClientAppPage() {
               style={{ width: "100%", background: MAGENTA, color: "#fff", border: "none", padding: "10px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: entregando ? "default" : "pointer", opacity: entregando ? 0.7 : 1 }}
             >
               {entregando ? "Confirmando..." : "Confirmar entrega"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {adsModalOpen && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, zIndex: 50 }}>
+          <div style={{ background: "#fff", borderRadius: 12, padding: 24, width: "100%", maxWidth: 400 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>Registrar campaña de ADS</div>
+              <button onClick={() => setAdsModalOpen(false)} style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: 16 }}>✕</button>
+            </div>
+
+            {adsError && <div style={{ color: "#A32D2D", fontSize: 12, marginBottom: 10 }}>{adsError}</div>}
+
+            <label style={{ fontSize: 12, fontWeight: 600, color: "#8A8A8A" }}>Nombre de la campaña</label>
+            <input
+              value={adsForm.nombre}
+              onChange={(e) => setAdsForm({ ...adsForm, nombre: e.target.value })}
+              placeholder="Ej. Promoción agosto - Detox"
+              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #DDD", marginTop: 4, marginBottom: 12, fontSize: 13, boxSizing: "border-box" }}
+            />
+
+            <label style={{ fontSize: 12, fontWeight: 600, color: "#8A8A8A" }}>Monto invertido (USD)</label>
+            <input
+              type="number"
+              min="0"
+              value={adsForm.monto}
+              onChange={(e) => setAdsForm({ ...adsForm, monto: e.target.value })}
+              placeholder="45"
+              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #DDD", marginTop: 4, marginBottom: 12, fontSize: 13, boxSizing: "border-box" }}
+            />
+
+            <label style={{ fontSize: 12, fontWeight: 600, color: "#8A8A8A" }}>Fecha de inicio</label>
+            <input
+              type="date"
+              value={adsForm.fechaInicio}
+              onChange={(e) => setAdsForm({ ...adsForm, fechaInicio: e.target.value })}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #DDD", marginTop: 4, marginBottom: 16, fontSize: 13, boxSizing: "border-box" }}
+            />
+
+            <button
+              onClick={guardarAds}
+              disabled={adsSaving}
+              style={{ width: "100%", background: MAGENTA, color: "#fff", border: "none", padding: "10px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: adsSaving ? "default" : "pointer", opacity: adsSaving ? 0.7 : 1 }}
+            >
+              {adsSaving ? "Guardando..." : "Guardar campaña"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {dmModalOpen && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, zIndex: 50 }}>
+          <div style={{ background: "#fff", borderRadius: 12, padding: 24, width: "100%", maxWidth: 400 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>Registrar leads del día</div>
+              <button onClick={() => setDmModalOpen(false)} style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: 16 }}>✕</button>
+            </div>
+
+            {dmError && <div style={{ color: "#A32D2D", fontSize: 12, marginBottom: 10 }}>{dmError}</div>}
+
+            <label style={{ fontSize: 12, fontWeight: 600, color: "#8A8A8A" }}>Servicio medular</label>
+            <select
+              value={dmForm.servicioMedularId}
+              onChange={(e) => setDmForm({ ...dmForm, servicioMedularId: e.target.value })}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #DDD", marginTop: 4, marginBottom: 12, fontSize: 13 }}
+            >
+              <option value="">Selecciona un servicio...</option>
+              {servicios.map((s) => (
+                <option key={s.id} value={s.id}>{s.nombre}</option>
+              ))}
+            </select>
+
+            <label style={{ fontSize: 12, fontWeight: 600, color: "#8A8A8A" }}>Leads atendidos</label>
+            <input
+              type="number"
+              min="0"
+              value={dmForm.atendidos}
+              onChange={(e) => setDmForm({ ...dmForm, atendidos: e.target.value })}
+              placeholder="3"
+              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #DDD", marginTop: 4, marginBottom: 12, fontSize: 13, boxSizing: "border-box" }}
+            />
+
+            <label style={{ fontSize: 12, fontWeight: 600, color: "#8A8A8A" }}>De esos, ¿cuántos pasaron a WhatsApp?</label>
+            <input
+              type="number"
+              min="0"
+              value={dmForm.pasadosWhatsapp}
+              onChange={(e) => setDmForm({ ...dmForm, pasadosWhatsapp: e.target.value })}
+              placeholder="2"
+              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #DDD", marginTop: 4, marginBottom: 16, fontSize: 13, boxSizing: "border-box" }}
+            />
+
+            <button
+              onClick={guardarDmLead}
+              disabled={dmSaving}
+              style={{ width: "100%", background: MAGENTA, color: "#fff", border: "none", padding: "10px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: dmSaving ? "default" : "pointer", opacity: dmSaving ? 0.7 : 1 }}
+            >
+              {dmSaving ? "Guardando..." : "Guardar registro"}
             </button>
           </div>
         </div>
