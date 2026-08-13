@@ -52,8 +52,27 @@ Supabase está mal.
 | POST | `/api/evidencias` | Sube imagen a Storage o guarda un link, asociado a una solicitud |
 | GET | `/api/dashboard/green-hair` | Resumen del mes: fee, publicaciones, ADS, DM, adicionales, total a pagar |
 
-## Siguiente paso — Fase 3
+## Siguiente paso — Fase 3 (ya incluida en este ZIP)
 
-Con esto vivo, la Fase 3 es tomar el mockup de la Fase 1 y conectarlo
-a estos endpoints reales (reemplazando los `useState` con mock data por
-`fetch` a estas rutas), más la pantalla de login con Supabase Auth.
+Se agregó:
+- `/login` — pantalla de login con Supabase Auth (correo + contraseña)
+- `/app/[slug]` — la app real conectada a los endpoints (ej. `/app/green-hair`)
+- `middleware.ts` — protege todo lo que esté bajo `/app` y redirige a `/login` si no hay sesión
+- `/` (raíz) — si hay sesión te manda directo a `/app/green-hair`; si no, a `/login`
+
+### Cómo subir estos cambios a GitHub
+
+1. Descomprime este ZIP nuevo.
+2. Entra a tu repo `refreskito-proof` en GitHub (el que ya existe).
+3. Usa "Add file" > "Upload files" y arrastra las carpetas nuevas:
+   `app/login`, `app/app`, y el archivo `middleware.ts` (en la raíz del repo).
+   También sube de nuevo `app/page.tsx` — reemplaza el archivo existente.
+4. Commit: "Fase 3 - frontend conectado + login".
+5. Vercel va a redesplegar solo en cuanto detecte el push — no hace falta redeploy manual esta vez.
+
+### Cómo probar
+
+1. Entra a `https://tu-proyecto.vercel.app` — debe mandarte a `/login`.
+2. Entra con el correo y contraseña de Juan (agencia) → deberías ver el badge "CEO Agencia" y el botón "+ Nueva solicitud" activo con el checkbox de "en representación del cliente".
+3. Cierra sesión, entra con el correo del CEO de Green Hair → deberías ver el badge "CEO Cliente", sin ese checkbox, y en la bitácora solo los botones de Aprobar/Observar sobre solicitudes ya entregadas.
+
