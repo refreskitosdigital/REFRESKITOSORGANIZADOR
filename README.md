@@ -70,9 +70,25 @@ Se agregó:
 4. Commit: "Fase 3 - frontend conectado + login".
 5. Vercel va a redesplegar solo en cuanto detecte el push — no hace falta redeploy manual esta vez.
 
-### Cómo probar
+## Fase 4 — Edición con historial (ya incluida en este ZIP)
 
-1. Entra a `https://tu-proyecto.vercel.app` — debe mandarte a `/login`.
-2. Entra con el correo y contraseña de Juan (agencia) → deberías ver el badge "CEO Agencia" y el botón "+ Nueva solicitud" activo con el checkbox de "en representación del cliente".
-3. Cierra sesión, entra con el correo del CEO de Green Hair → deberías ver el badge "CEO Cliente", sin ese checkbox, y en la bitácora solo los botones de Aprobar/Observar sobre solicitudes ya entregadas.
+Se agregó:
+- Botón **"Editar"** en cada solicitud (solo visible para el rol agencia) — permite corregir título, tipo, costo y **fecha de la solicitud**.
+- Selector de fecha al crear una solicitud nueva, para registrar algo que pasó antes (ej. una llamada de hace 3 días) sin que quede con la fecha de hoy.
+- **Historial de cambios** visible en cada tarjeta ("Ver historial de cambios (n)") — cada edición queda con el valor anterior, el valor nuevo, quién la hizo y cuándo.
+- El origen de la solicitud (quién la creó, si fue en representación del cliente) sigue **intocable para siempre** — eso nunca cambia, pase lo que pase.
+
+### Cómo aplicar este cambio
+
+1. Corre `supabase/historial-ediciones.sql` en el SQL Editor de Supabase (crea la tabla de historial y reemplaza el trigger de bloqueo total por uno que registra cambios).
+2. Sube el ZIP completo a GitHub igual que la vez pasada (Add file > Upload files > arrastra la carpeta, confirma reemplazar, commit).
+3. Vercel redespliega solo.
+
+## Ajuste al flujo de entrega (ya incluido en este mismo ZIP)
+
+El link de evidencia ya no se pide al crear la solicitud — se pide justo al marcar **"Marcar como entregado"**, que es el momento real en que existe (después de publicar). El campo de evidencia al crear quedó opcional para casos donde ya se tiene de antemano; si se deja vacío ahí, se puede agregar después editando la solicitud.
+
+No requiere ningún SQL adicional a los del paso anterior.
+
+
 

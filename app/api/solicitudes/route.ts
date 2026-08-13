@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await supabase
     .from("solicitudes")
-    .select("*, evidencias(*)")
+    .select("*, evidencias(*), solicitudes_historial(*)")
     .eq("client_id", client.id)
     .order("fecha_solicitud", { ascending: false });
 
@@ -65,6 +65,7 @@ export async function POST(req: NextRequest) {
     costoAdicional,
     enRepresentacionCliente,
     evidencia,
+    fechaSolicitud,
   } = body;
 
   if (!clientSlug || !titulo || !tipo) {
@@ -110,6 +111,9 @@ export async function POST(req: NextRequest) {
       creado_por_rol,
       en_representacion_cliente,
       costo_adicional: tipo === "adicional" ? costoAdicional ?? null : null,
+      // Si se manda una fecha (ej. una solicitud que pasó por WhatsApp hace
+      // días y se registra después), se respeta. Si no, queda "ahora mismo".
+      fecha_solicitud: fechaSolicitud || new Date().toISOString(),
     })
     .select()
     .single();

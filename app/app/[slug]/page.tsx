@@ -24,6 +24,7 @@ const estadoConfig: Record<string, { label: string; color: string; bg: string }>
 type Solicitud = {
   id: string;
   titulo: string;
+  descripcion: string | null;
   tipo: "estrategico" | "adicional";
   estado: string;
   creado_por_rol: "cliente" | "agencia";
@@ -32,7 +33,29 @@ type Solicitud = {
   fecha_entrega: string | null;
   costo_adicional: number | null;
   evidencias: { tipo: string; url: string }[];
+  solicitudes_historial: {
+    id: string;
+    campo: string;
+    valor_anterior: string | null;
+    valor_nuevo: string | null;
+    editado_en: string;
+  }[];
 };
+
+const CAMPO_LABEL: Record<string, string> = {
+  titulo: "Título",
+  descripcion: "Descripción",
+  tipo: "Tipo",
+  costo_adicional: "Costo adicional",
+  fecha_solicitud: "Fecha de solicitud",
+  estado: "Estado",
+};
+
+function toDatetimeLocal(iso: string) {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export default function ClientAppPage() {
   const params = useParams();
@@ -47,12 +70,17 @@ export default function ClientAppPage() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [expandidoHistorial, setExpandidoHistorial] = useState<string | null>(null);
+  const [entregaModal, setEntregaModal] = useState<{ id: string; link: string } | null>(null);
+  const [entregando, setEntregando] = useState(false);
   const [form, setForm] = useState({
     titulo: "",
     tipo: "estrategico",
     costoAdicional: "",
     enRepresentacionCliente: false,
     evidenciaUrl: "",
+    fechaSolicitud: "",
   });
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -110,30 +138,60 @@ export default function ClientAppPage() {
 
     setSaving(true);
     try {
-      const res = await fetch("/api/solicitudes", {
-        method: "POST",
+      const esEdicion = !!editandoId;
+      const url = esEdicion ? `/api/solicitudes/${editandoId}` : "/api/solicitudes";
+      const method = esEdicion ? "PATCH" : "POST";
+      const bodyPayload: Record<string, unknown> = {
+        titulo: form.titulo,
+        tipo: form.tipo,
+        costoAdicional: form.costoAdicional ? Number(form.costoAdicional) : null,
+        fechaSolicitud: form.fechaSolicitud ? new Date(form.fechaSolicitud).toISOString() : undefined,
+      };
+      if (!esEdicion) {
+        bodyPayload.clientSlug = slug;
+        bodyPayload.enRepresentacionCliente = form.enRepresentacionCliente;
+        bodyPayload.evidencia = form.evidenciaUrl ? { tipo: "link", url: form.evidenciaUrl } : null;
+      }
+
+      const res = await fetch(url, {
+        method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          clientSlug: slug,
-          titulo: form.titulo,
-          tipo: form.tipo,
-          costoAdicional: form.costoAdicional ? Number(form.costoAdicional) : null,
-          enRepresentacionCliente: form.enRepresentacionCliente,
-          evidencia: form.evidenciaUrl ? { tipo: "link", url: form.evidenciaUrl } : null,
-        }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
 
-      setForm({ titulo: "", tipo: "estrategico", costoAdicional: "", enRepresentacionCliente: false, evidenciaUrl: "" });
+      setForm({ titulo: "", tipo: "estrategico", costoAdicional: "", enRepresentacionCliente: false, evidenciaUrl: "", fechaSolicitud: "" });
       setFormErrors({});
       setModalOpen(false);
+      setEditandoId(null);
       cargarDatos();
     } catch (e: any) {
       setFormErrors({ general: e.message || "No se pudo guardar la solicitud." });
     } finally {
       setSaving(false);
     }
+  }
+
+  function abrirEdicion(s: Solicitud) {
+    setForm({
+      titulo: s.titulo,
+      tipo: s.tipo,
+      costoAdicional: s.costo_adicional ? String(s.costo_adicional) : "",
+      enRepresentacionCliente: s.en_representacion_cliente,
+      evidenciaUrl: "",
+      fechaSolicitud: toDatetimeLocal(s.fecha_solicitud),
+    });
+    setEditandoId(s.id);
+    setFormErrors({});
+    setModalOpen(true);
+  }
+
+  function abrirNueva() {
+    setForm({ titulo: "", tipo: "estrategico", costoAdicional: "", enRepresentacionCliente: false, evidenciaUrl: "", fechaSolicitud: toDatetimeLocal(new Date().toISOString()) });
+    setEditandoId(null);
+    setFormErrors({});
+    setModalOpen(true);
   }
 
   async function cambiarEstado(id: string, estado: string) {
@@ -148,6 +206,37 @@ export default function ClientAppPage() {
       cargarDatos();
     } catch (e: any) {
       setErrorMsg(e.message || "No se pudo actualizar el estado.");
+    }
+  }
+
+  async function confirmarEntrega() {
+    if (!entregaModal) return;
+    setEntregando(true);
+    try {
+      // 1. Se adjunta el link de lo publicado (ahora sí existe)
+      if (entregaModal.link.trim()) {
+        const fd = new FormData();
+        fd.append("solicitudId", entregaModal.id);
+        fd.append("link", entregaModal.link.trim());
+        const resEvidencia = await fetch("/api/evidencias", { method: "POST", body: fd });
+        const dataEvidencia = await resEvidencia.json();
+        if (dataEvidencia.error) throw new Error(dataEvidencia.error);
+      }
+      // 2. Se marca como entregado
+      const res = await fetch(`/api/solicitudes/${entregaModal.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado: "entregado" }),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+
+      setEntregaModal(null);
+      cargarDatos();
+    } catch (e: any) {
+      setErrorMsg(e.message || "No se pudo confirmar la entrega.");
+    } finally {
+      setEntregando(false);
     }
   }
 
@@ -233,7 +322,7 @@ export default function ClientAppPage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
               <div style={{ fontSize: 13, color: "#8A8A8A" }}>{solicitudes.length} solicitudes registradas</div>
               <button
-                onClick={() => setModalOpen(true)}
+                onClick={abrirNueva}
                 style={{ background: MAGENTA, color: "#fff", border: "none", padding: "9px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}
               >
                 + Nueva solicitud
@@ -286,13 +375,18 @@ export default function ClientAppPage() {
                     )}
 
                     {role === "ceo_agencia" && s.estado === "solicitado" && (
-                      <button onClick={() => cambiarEstado(s.id, "en_proceso")} style={{ marginTop: 10, fontSize: 12, border: "1px solid #DDD", background: "#fff", padding: "5px 10px", borderRadius: 6, cursor: "pointer" }}>
+                      <button onClick={() => cambiarEstado(s.id, "en_proceso")} style={{ marginTop: 10, marginRight: 8, fontSize: 12, border: "1px solid #DDD", background: "#fff", padding: "5px 10px", borderRadius: 6, cursor: "pointer" }}>
                         Pasar a en proceso
                       </button>
                     )}
                     {role === "ceo_agencia" && s.estado === "en_proceso" && (
-                      <button onClick={() => cambiarEstado(s.id, "entregado")} style={{ marginTop: 10, fontSize: 12, border: "1px solid #DDD", background: "#fff", padding: "5px 10px", borderRadius: 6, cursor: "pointer" }}>
+                      <button onClick={() => setEntregaModal({ id: s.id, link: "" })} style={{ marginTop: 10, marginRight: 8, fontSize: 12, border: "1px solid #DDD", background: "#fff", padding: "5px 10px", borderRadius: 6, cursor: "pointer" }}>
                         Marcar como entregado
+                      </button>
+                    )}
+                    {role === "ceo_agencia" && (
+                      <button onClick={() => abrirEdicion(s)} style={{ marginTop: 10, fontSize: 12, border: "1px solid #DDD", background: "#fff", padding: "5px 10px", borderRadius: 6, cursor: "pointer" }}>
+                        Editar
                       </button>
                     )}
                     {role === "ceo_cliente" && s.estado === "entregado" && (
@@ -303,6 +397,30 @@ export default function ClientAppPage() {
                         <button onClick={() => cambiarEstado(s.id, "observado")} style={{ fontSize: 12, border: "1px solid #A32D2D", color: "#A32D2D", background: "#fff", padding: "5px 10px", borderRadius: 6, cursor: "pointer" }}>
                           Observar
                         </button>
+                      </div>
+                    )}
+
+                    {s.solicitudes_historial?.length > 0 && (
+                      <div style={{ marginTop: 10 }}>
+                        <button
+                          onClick={() => setExpandidoHistorial(expandidoHistorial === s.id ? null : s.id)}
+                          style={{ fontSize: 11, color: "#8A8A8A", background: "transparent", border: "none", cursor: "pointer", padding: 0, textDecoration: "underline" }}
+                        >
+                          {expandidoHistorial === s.id ? "Ocultar" : "Ver"} historial de cambios ({s.solicitudes_historial.length})
+                        </button>
+                        {expandidoHistorial === s.id && (
+                          <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 4 }}>
+                            {s.solicitudes_historial
+                              .slice()
+                              .sort((a, b) => new Date(b.editado_en).getTime() - new Date(a.editado_en).getTime())
+                              .map((h) => (
+                                <div key={h.id} style={{ fontSize: 11, color: "#8A8A8A", background: "#F7F7F7", borderRadius: 6, padding: "6px 8px" }}>
+                                  <strong>{CAMPO_LABEL[h.campo] || h.campo}</strong>: "{h.valor_anterior ?? "—"}" → "{h.valor_nuevo ?? "—"}"
+                                  {" · "}{new Date(h.editado_en).toLocaleString("es-VE")}
+                                </div>
+                              ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -439,8 +557,8 @@ export default function ClientAppPage() {
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, zIndex: 50 }}>
           <div style={{ background: "#fff", borderRadius: 12, padding: 24, width: "100%", maxWidth: 420 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <div style={{ fontWeight: 700, fontSize: 15 }}>Nueva solicitud</div>
-              <button onClick={() => setModalOpen(false)} style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: 16 }}>✕</button>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>{editandoId ? "Editar solicitud" : "Nueva solicitud"}</div>
+              <button onClick={() => { setModalOpen(false); setEditandoId(null); }} style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: 16 }}>✕</button>
             </div>
 
             {formErrors.general && <div style={{ color: "#A32D2D", fontSize: 12, marginBottom: 10 }}>{formErrors.general}</div>}
@@ -479,15 +597,34 @@ export default function ClientAppPage() {
               </>
             )}
 
-            <label style={{ fontSize: 12, fontWeight: 600, color: "#8A8A8A" }}>Evidencia (link)</label>
-            <input
-              value={form.evidenciaUrl}
-              onChange={(e) => setForm({ ...form, evidenciaUrl: e.target.value })}
-              placeholder="instagram.com/p/..."
-              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #DDD", marginTop: 4, marginBottom: 12, fontSize: 13, boxSizing: "border-box" }}
-            />
-
             {role === "ceo_agencia" && (
+              <>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#8A8A8A" }}>Fecha de la solicitud</label>
+                <input
+                  type="datetime-local"
+                  value={form.fechaSolicitud}
+                  onChange={(e) => setForm({ ...form, fechaSolicitud: e.target.value })}
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #DDD", marginTop: 4, marginBottom: 4, fontSize: 13, boxSizing: "border-box" }}
+                />
+                <div style={{ fontSize: 11, color: "#8A8A8A", marginBottom: 12 }}>
+                  Usa la fecha real en que ocurrió (ej. si te llamaron el lunes y lo registras el miércoles), no necesariamente ahora.
+                </div>
+              </>
+            )}
+
+            {!editandoId && (
+              <>
+                <label style={{ fontSize: 12, fontWeight: 600, color: "#8A8A8A" }}>Evidencia (opcional al crear — se pide al marcar como entregado)</label>
+                <input
+                  value={form.evidenciaUrl}
+                  onChange={(e) => setForm({ ...form, evidenciaUrl: e.target.value })}
+                  placeholder="Déjalo vacío si aún no se ha publicado"
+                  style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #DDD", marginTop: 4, marginBottom: 12, fontSize: 13, boxSizing: "border-box" }}
+                />
+              </>
+            )}
+
+            {!editandoId && role === "ceo_agencia" && (
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, marginBottom: 16, color: "#5F5E5A" }}>
                 <input
                   type="checkbox"
@@ -503,7 +640,37 @@ export default function ClientAppPage() {
               disabled={saving}
               style={{ width: "100%", background: MAGENTA, color: "#fff", border: "none", padding: "10px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: saving ? "default" : "pointer", opacity: saving ? 0.7 : 1 }}
             >
-              {saving ? "Guardando..." : "Guardar solicitud"}
+              {saving ? "Guardando..." : editandoId ? "Guardar cambios" : "Guardar solicitud"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {entregaModal && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, zIndex: 50 }}>
+          <div style={{ background: "#fff", borderRadius: 12, padding: 24, width: "100%", maxWidth: 400 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>Marcar como entregada</div>
+              <button onClick={() => setEntregaModal(null)} style={{ border: "none", background: "transparent", cursor: "pointer", fontSize: 16 }}>✕</button>
+            </div>
+
+            <label style={{ fontSize: 12, fontWeight: 600, color: "#8A8A8A" }}>Link de lo publicado</label>
+            <input
+              value={entregaModal.link}
+              onChange={(e) => setEntregaModal({ ...entregaModal, link: e.target.value })}
+              placeholder="instagram.com/p/..."
+              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #DDD", marginTop: 4, marginBottom: 4, fontSize: 13, boxSizing: "border-box" }}
+            />
+            <div style={{ fontSize: 11, color: "#8A8A8A", marginBottom: 16 }}>
+              Puedes dejarlo vacío y agregarlo después editando la solicitud, pero lo ideal es pegarlo aquí mismo apenas se publique.
+            </div>
+
+            <button
+              onClick={confirmarEntrega}
+              disabled={entregando}
+              style={{ width: "100%", background: MAGENTA, color: "#fff", border: "none", padding: "10px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: entregando ? "default" : "pointer", opacity: entregando ? 0.7 : 1 }}
+            >
+              {entregando ? "Confirmando..." : "Confirmar entrega"}
             </button>
           </div>
         </div>

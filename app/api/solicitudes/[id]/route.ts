@@ -42,6 +42,22 @@ export async function PATCH(
   const body = await req.json();
   const updates: Record<string, unknown> = {};
 
+  // Edición de contenido: título, descripción, tipo, costo, fecha —
+  // exclusiva de la agencia. El cliente nunca reescribe el registro,
+  // solo aprueba u observa (ver bloque de estado más abajo).
+  if (role === "ceo_agencia") {
+    if (body.titulo !== undefined) updates.titulo = body.titulo;
+    if (body.descripcion !== undefined) updates.descripcion = body.descripcion;
+    if (body.tipo !== undefined) {
+      if (!["estrategico", "adicional"].includes(body.tipo)) {
+        return NextResponse.json({ error: "tipo inválido" }, { status: 400 });
+      }
+      updates.tipo = body.tipo;
+    }
+    if (body.costoAdicional !== undefined) updates.costo_adicional = body.costoAdicional;
+    if (body.fechaSolicitud !== undefined) updates.fecha_solicitud = body.fechaSolicitud;
+  }
+
   if (body.estado) {
     if (!ESTADOS_VALIDOS.includes(body.estado)) {
       return NextResponse.json({ error: "estado inválido" }, { status: 400 });
